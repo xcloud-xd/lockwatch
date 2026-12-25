@@ -2,24 +2,24 @@
 setlocal
 where npm >nul 2>nul
 if errorlevel 1 (
-  echo lockwatch install: npm not found. Install Node.js ^(includes npm^) first, then rerun.
-  echo Manual install: git clone https://github.com/xcloud-xd/lockwatch.git ^&^& cd lockwatch ^&^& npm install -g .
+  echo lookport install: npm not found. Install Node.js ^(includes npm^) first, then rerun.
+  echo Manual install: git clone https://github.com/xcloud-xd/lookport.git ^&^& cd lookport ^&^& npm install -g .
   exit /b 1
 )
 
 where git >nul 2>nul
 if errorlevel 1 (
-  echo lockwatch install: git not found. Use scripts\install.ps1 or install Git.
+  echo lookport install: git not found. Use scripts\install.ps1 or install Git.
   exit /b 1
 )
 
-set "TMPDIR=%TEMP%\lockwatch-install-%RANDOM%%RANDOM%"
+set "TMPDIR=%TEMP%\lookport-install-%RANDOM%%RANDOM%"
 mkdir "%TMPDIR%" || exit /b 1
-git clone --depth 1 https://github.com/xcloud-xd/lockwatch.git "%TMPDIR%\lockwatch"
+git clone --depth 1 https://github.com/xcloud-xd/lookport.git "%TMPDIR%\lookport"
 if errorlevel 1 goto :fail
-call npm install -g "%TMPDIR%\lockwatch"
+call npm install -g "%TMPDIR%\lookport"
 if errorlevel 1 goto :fail
-echo Done. Run: lockwatch --help
+echo Done. Run: lookport --help
 rmdir /s /q "%TMPDIR%" >nul 2>nul
 exit /b 0
 

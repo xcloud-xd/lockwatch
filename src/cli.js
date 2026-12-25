@@ -9,6 +9,6 @@ run(process.argv.slice(2), process)
   })
   .catch((err) => {
     const message = err && err.message ? err.message : String(err);
-    console.error(`lockwatch: ${message}`);
+    console.error(`lookport: ${message}`);
     process.exitCode = 1;
   });

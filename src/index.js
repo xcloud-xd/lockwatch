@@ -4,12 +4,12 @@ const { findPortOwners } = require("./port");
 const { findFileLockers } = require("./file-lock");
 const { killPid } = require("./kill");
 
-const HELP = `lockwatch - show what process is using a port or locking a file
+const HELP = `lookport - show what process is using a port or locking a file
 
 Usage:
-  lockwatch port <port> [--json] [--kill]
-  lockwatch file <path> [--json] [--kill]
-  lockwatch --help
+  lookport port <port> [--json] [--kill]
+  lookport file <path> [--json] [--kill]
+  lookport --help
 
 Options:
   --json    Print machine-readable JSON
@@ -18,8 +18,8 @@ Options:
   --help    Show help
 
 Examples:
-  lockwatch port 3000
-  lockwatch file ./app.log --json
+  lookport port 3000
+  lookport file ./app.log --json
 `;
 
 function parseArgs(argv) {
@@ -71,13 +71,13 @@ async function confirmKill(proc, io) {
 
 async function killItems(items, flags, io) {
   if (!flags.yes && (!io.stdin || !io.stdin.isTTY)) {
-    io.stderr.write("lockwatch: --kill needs a TTY for confirmation; re-run with --yes.\n");
+    io.stderr.write("lookport: --kill needs a TTY for confirmation; re-run with --yes.\n");
     return;
   }
   const seen = new Set();
   for (const item of items) {
     if (!Number.isInteger(item.pid) || item.pid <= 0) {
-      io.stderr.write(`lockwatch: skip unknown PID for ${item.name || "process"}\n`);
+      io.stderr.write(`lookport: skip unknown PID for ${item.name || "process"}\n`);
       continue;
     }
     if (seen.has(item.pid)) continue;
@@ -90,7 +90,7 @@ async function killItems(items, flags, io) {
       io.stderr.write(`sent stop signal to PID ${item.pid}\n`);
     } catch (err) {
       const msg = err && err.message ? err.message : String(err);
-      io.stderr.write(`lockwatch: failed to signal PID ${item.pid}: ${msg}\n`);
+      io.stderr.write(`lookport: failed to signal PID ${item.pid}: ${msg}\n`);
     }
   }
 }
@@ -128,7 +128,7 @@ async function run(argv, io) {
     return 0;
   }
   if (flags.yes && !flags.kill) {
-    io.stderr.write("lockwatch: --yes has no effect without --kill.\n");
+    io.stderr.write("lookport: --yes has no effect without --kill.\n");
   }
 
   const command = positional[0];

@@ -1,11 +1,11 @@
 {
-  "name": "lockwatch",
+  "name": "lookport",
   "version": "0.1.0",
   "description": "Cross-platform CLI to show what process is using a port or locking a file.",
   "license": "MIT",
   "type": "commonjs",
   "bin": {
-    "lockwatch": "src/cli.js"
+    "lookport": "src/cli.js"
   },
   "files": [
     "src",
@@ -33,10 +33,10 @@
   "author": "xcloud-xd",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/xcloud-xd/lockwatch.git"
+    "url": "git+https://github.com/xcloud-xd/lookport.git"
   },
-  "homepage": "https://github.com/xcloud-xd/lockwatch#readme",
+  "homepage": "https://github.com/xcloud-xd/lookport#readme",
   "bugs": {
-    "url": "https://github.com/xcloud-xd/lockwatch/issues"
+    "url": "https://github.com/xcloud-xd/lookport/issues"
   }
 }

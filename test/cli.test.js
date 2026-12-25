@@ -48,13 +48,13 @@ test("parseLsofFileOutput extracts lockers", () => {
 test("cli --help exits 0", () => {
   const r = runCli(["--help"]);
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /lockwatch/);
+  assert.match(r.stdout, /lookport/);
 });
 
 test("cli bad arg exits 1", () => {
   const r = runCli(["port", "nope"]);
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /lockwatch:/);
+  assert.match(r.stderr, /lookport:/);
 });
 
 test("cli port no match exits 2", async () => {
@@ -89,7 +89,7 @@ test("cli port finds listening node server (integration)", async () => {
 });
 
 test("cli file finds locker on supported platforms (integration)", async () => {
-  const tmp = path.join(os.tmpdir(), `lockwatch-test-${process.pid}-${Date.now()}.txt`);
+  const tmp = path.join(os.tmpdir(), `lookport-test-${process.pid}-${Date.now()}.txt`);
   fs.writeFileSync(tmp, "hello");
   if (process.platform === "win32") {
     // Windows Restart Manager reports registered lockers; this process may not register.
