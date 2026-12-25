@@ -37,22 +37,62 @@ function parseArgs(argv) {
 }
 
 async function confirmKill(proc, io) {
-  if (!io.stdin.isTTY) return false;
+  if (!io.stdin || !io.stdin.isTTY) return false;
   io.stderr.write(`Kill PID ${proc.pid} (${proc.name || "unknown"})? [y/N] `);
   return await new Promise((resolve) => {
     let data = "";
-    io.stdin.setEncoding("utf8");
-    io.stdin.resume();
+    let done = false;
+    const finish = (answer) => {
+      if (done) return;
+      done = true;
+      try { io.stdin.pause(); } catch {}
+      io.stdin.off("data", onData);
+      io.stdin.off("end", onEnd);
+      io.stdin.off("error", onErr);
+      io.stdin.off("close", onEnd);
+      resolve(answer);
+    };
     const onData = (chunk) => {
       data += chunk;
       if (data.includes("\n") || data.includes("\r")) {
-        io.stdin.pause();
-        io.stdin.off("data", onData);
-        resolve(data.trim().toLowerCase() === "y");
+        finish(data.trim().toLowerCase() === "y");
       }
     };
+    const onEnd = () => finish(false);
+    const onErr = () => finish(false);
+    io.stdin.setEncoding("utf8");
     io.stdin.on("data", onData);
+    io.stdin.on("end", onEnd);
+    io.stdin.on("error", onErr);
+    io.stdin.on("close", onEnd);
+    try { io.stdin.resume(); } catch { finish(false); }
   });
+}
+
+async function killItems(items, flags, io) {
+  if (!flags.yes && (!io.stdin || !io.stdin.isTTY)) {
+    io.stderr.write("lockwatch: --kill needs a TTY for confirmation; re-run with --yes.\n");
+    return;
+  }
+  const seen = new Set();
+  for (const item of items) {
+    if (!Number.isInteger(item.pid) || item.pid <= 0) {
+      io.stderr.write(`lockwatch: skip unknown PID for ${item.name || "process"}\n`);
+      continue;
+    }
+    if (seen.has(item.pid)) continue;
+    seen.add(item.pid);
+    let ok = flags.yes;
+    if (!ok) ok = await confirmKill(item, io);
+    if (!ok) continue;
+    try {
+      killPid(item.pid);
+      io.stderr.write(`sent stop signal to PID ${item.pid}\n`);
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      io.stderr.write(`lockwatch: failed to signal PID ${item.pid}: ${msg}\n`);
+    }
+  }
 }
 
 function printPortTable(items, io) {
@@ -87,6 +127,9 @@ async function run(argv, io) {
     io.stdout.write(HELP);
     return 0;
   }
+  if (flags.yes && !flags.kill) {
+    io.stderr.write("lockwatch: --yes has no effect without --kill.\n");
+  }
 
   const command = positional[0];
   if (command === "port") {
@@ -97,14 +140,8 @@ async function run(argv, io) {
     const items = await findPortOwners(port);
     if (flags.json) io.stdout.write(JSON.stringify({ type: "port", port, items }, null, 2) + "\n");
     else printPortTable(items, io);
-    if (flags.kill) {
-      for (const item of items) {
-        const ok = flags.yes || await confirmKill(item, io);
-        if (ok) {
-          killPid(item.pid);
-          io.stderr.write(`sent stop signal to PID ${item.pid}\n`);
-        }
-      }
+    if (flags.kill && items.length > 0) {
+      await killItems(items, flags, io);
     }
     return items.length ? 0 : 2;
   }
@@ -115,14 +152,8 @@ async function run(argv, io) {
     const items = await findFileLockers(target);
     if (flags.json) io.stdout.write(JSON.stringify({ type: "file", path: target, items }, null, 2) + "\n");
     else printFileTable(items, io);
-    if (flags.kill) {
-      for (const item of items) {
-        const ok = flags.yes || await confirmKill(item, io);
-        if (ok) {
-          killPid(item.pid);
-          io.stderr.write(`sent stop signal to PID ${item.pid}\n`);
-        }
-      }
+    if (flags.kill && items.length > 0) {
+      await killItems(items, flags, io);
     }
     return items.length ? 0 : 2;
   }

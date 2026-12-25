@@ -10,7 +10,8 @@
   "files": [
     "src",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "scripts"
   ],
   "engines": {
     "node": ">=18"
@@ -28,5 +29,14 @@
     "linux",
     "macos",
     "developer-tools"
-  ]
+  ],
+  "author": "xcloud-xd",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xcloud-xd/lockwatch.git"
+  },
+  "homepage": "https://github.com/xcloud-xd/lockwatch#readme",
+  "bugs": {
+    "url": "https://github.com/xcloud-xd/lockwatch/issues"
+  }
 }

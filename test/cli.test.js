@@ -51,6 +51,26 @@ test("cli --help exits 0", () => {
   assert.match(r.stdout, /lockwatch/);
 });
 
+test("cli bad arg exits 1", () => {
+  const r = runCli(["port", "nope"]);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /lockwatch:/);
+});
+
+test("cli port no match exits 2", async () => {
+  const probe = net.createServer();
+  await new Promise((resolve) => probe.listen(0, "127.0.0.1", resolve));
+  const port = probe.address().port;
+  await new Promise((resolve) => probe.close(resolve));
+
+  const r = runCli(["port", String(port), "--json"]);
+  assert.equal(r.status, 2);
+  const data = JSON.parse(r.stdout);
+  assert.equal(data.type, "port");
+  assert.equal(data.port, port);
+  assert.deepEqual(data.items, []);
+});
+
 test("cli port finds listening node server (integration)", async () => {
   const server = net.createServer();
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -68,16 +88,23 @@ test("cli port finds listening node server (integration)", async () => {
   }
 });
 
-test("cli file finds locker on supported platforms (integration)", async (t) => {
+test("cli file finds locker on supported platforms (integration)", async () => {
   const tmp = path.join(os.tmpdir(), `lockwatch-test-${process.pid}-${Date.now()}.txt`);
   fs.writeFileSync(tmp, "hello");
   if (process.platform === "win32") {
-    // Lock file exclusively in this process via PowerShell child? easier: use fs.openSync with 'r+' not exclusive.
-    // Instead verify command runs and returns valid JSON; locking is covered by manual smoke above.
+    // Windows Restart Manager reports registered lockers; this process may not register.
+    // Assert command runs and returns valid JSON shape/path without false-positive PID claims.
     const r = runCli(["file", tmp, "--json"]);
-    assert.equal(r.status === 0 || r.status === 2, true);
+    assert.ok(r.status === 0 || r.status === 2, `unexpected exit: ${r.status}\n${r.stderr}`);
     const data = JSON.parse(r.stdout);
     assert.equal(data.type, "file");
+    assert.equal(data.path, tmp);
+    assert.ok(Array.isArray(data.items));
+    for (const item of data.items) {
+      assert.equal(typeof item.pid, "number");
+      assert.equal(typeof item.name, "string");
+      assert.equal(typeof item.command, "string");
+    }
   } else {
     // on unix, lsof should see our own open handle
     const fd = fs.openSync(tmp, "r");
@@ -85,6 +112,8 @@ test("cli file finds locker on supported platforms (integration)", async (t) => 
       const r = runCli(["file", tmp, "--json"]);
       assert.equal(r.status, 0);
       const data = JSON.parse(r.stdout);
+      assert.equal(data.type, "file");
+      assert.equal(data.path, tmp);
       assert.ok(data.items.some((i) => i.pid === process.pid));
     } finally {
       fs.closeSync(fd);

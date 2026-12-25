@@ -1,11 +1,25 @@
-"use strict";
+﻿"use strict";
 
-const { execFileSync } = require("child_process");
+const { spawnSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
 function run(cmd, args, options = {}) {
-  return execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...options });
+  const res = spawnSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], ...options });
+  if (res.error) {
+    if (res.error.code === "ENOENT") {
+      const err = new Error(`required tool not found: ${cmd}. Install it or ensure it is on PATH.`);
+      err.code = "ENOENT";
+      err.cause = res.error;
+      throw err;
+    }
+    throw res.error;
+  }
+  return {
+    status: res.status,
+    stdout: String(res.stdout || ""),
+    stderr: String(res.stderr || ""),
+  };
 }
 
 function uniqByPid(items) {
@@ -19,10 +33,10 @@ function uniqByPid(items) {
 }
 
 function parseLsofFileOutput(text) {
-  const lines = text.trim().split(/\r?\n/).filter(Boolean);
+  const lines = String(text || "").trim().split(/\r?\n/).filter(Boolean);
   const items = [];
   for (const line of lines.slice(1)) {
-    const parts = line.split(/\s+/);
+    const parts = line.trim().split(/\s+/);
     if (parts.length < 2) continue;
     const name = parts[0];
     const pid = Number(parts[1]);
@@ -33,59 +47,114 @@ function parseLsofFileOutput(text) {
 }
 
 function lsofFile(target) {
-  try {
-    const out = run("lsof", ["--", target]);
-    return parseLsofFileOutput(out);
-  } catch (err) {
-    if (err && err.stdout) return parseLsofFileOutput(String(err.stdout));
-    return [];
+  const res = run("lsof", ["--", target]);
+  return parseLsofFileOutput(res.stdout);
+}
+
+function parseFuserVOutput(text) {
+  const items = [];
+  for (const rawLine of String(text || "").split(/\r?\n/)) {
+    const line = rawLine.replace(/\r$/, "");
+    if (!line.trim()) continue;
+    if (/\bPID\b/.test(line) && /\bACCESS\b/.test(line) && /\bCOMMAND\b/.test(line)) continue;
+
+    let rest = line;
+    // Real format: <path>: <user> <pid> <access> <command>
+    // Continuation lines may omit path and start with whitespace.
+    const colon = line.indexOf(":");
+    if (colon !== -1) {
+      const after = line.slice(colon + 1).trim();
+      if (/^\S+\s+\d+\s+\S+\s+.+$/.test(after)) {
+        rest = after;
+      } else {
+        rest = line.trim();
+      }
+    } else {
+      rest = line.trim();
+    }
+
+    const m = rest.match(/^(\S+)\s+(\d+)\s+(\S+)\s+(.+)$/);
+    if (!m) continue;
+    const pid = Number(m[2]);
+    if (!Number.isInteger(pid)) continue;
+    const command = m[4].trim();
+    items.push({ pid, name: command, command });
   }
+  return uniqByPid(items);
 }
 
 function linuxFuser(target) {
-  try {
-    const out = run("fuser", ["-v", "--", target]);
-    const items = [];
-    for (const line of out.split(/\r?\n/)) {
-      const pm = line.match(/^\s*\S+\s+(\d+)\s+\S+\s+(\S+)/);
-      if (pm) items.push({ pid: Number(pm[1]), name: pm[2], command: pm[2] });
-    }
-    return uniqByPid(items);
-  } catch (err) {
-    const text = String((err && err.stdout) || "") + "\n" + String((err && err.stderr) || "");
-    const items = [];
-    for (const line of text.split(/\r?\n/)) {
-      const pm = line.match(/^\s*\S+\s+(\d+)\s+\S+\s+(\S+)/);
-      if (pm) items.push({ pid: Number(pm[1]), name: pm[2], command: pm[2] });
-    }
-    return uniqByPid(items);
-  }
+  const res = run("fuser", ["-v", "--", target]);
+  // fuser -v often writes table to stderr; read both.
+  const out = [res.stdout, res.stderr].filter(Boolean).join("\n");
+  return parseFuserVOutput(out);
 }
 
 function windowsFileLockers(target) {
   const full = path.resolve(target);
   const script = path.join(__dirname, "windows-file-lockers.ps1");
-  try {
-    const out = run("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Path", full]).trim();
-    if (!out) return [];
-    const data = JSON.parse(out);
-    const arr = Array.isArray(data) ? data : [data];
-    return uniqByPid(arr.map((r) => ({ pid: Number(r.pid), name: r.name || "", command: r.command || "" })));
-  } catch {
-    return [];
+  const res = run("powershell.exe", [
+    "-NoProfile",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    script,
+    "-Path",
+    full,
+  ]);
+  if (res.status !== 0) {
+    const detail = (res.stderr || res.stdout || "").trim();
+    throw new Error(`failed to query Windows file locks: ${detail || `exit ${res.status}`}`);
   }
+  const out = res.stdout.trim();
+  if (!out) return [];
+  const data = JSON.parse(out);
+  const arr = Array.isArray(data) ? data : [data];
+  return uniqByPid(arr.map((r) => ({ pid: Number(r.pid), name: r.name || "", command: r.command || "" })));
 }
 
 async function findFileLockers(target) {
-  if (!fs.existsSync(target)) throw new Error("file not found: " + target);
+  let lst;
+  try {
+    lst = fs.lstatSync(target);
+  } catch (err) {
+    if (err && (err.code === "ENOENT" || err.code === "ENOTDIR")) {
+      throw new Error("file not found: " + target);
+    }
+    if (err && (err.code === "EACCES" || err.code === "EPERM")) {
+      throw new Error("permission denied: " + target);
+    }
+    throw new Error(`cannot access file: ${target}: ${err && err.message ? err.message : String(err)}`);
+  }
+
+  if (lst.isSymbolicLink()) {
+    try {
+      fs.statSync(target);
+    } catch (err) {
+      if (err && (err.code === "ENOENT" || err.code === "ENOTDIR")) {
+        throw new Error("broken symlink: " + target);
+      }
+      if (err && (err.code === "EACCES" || err.code === "EPERM")) {
+        throw new Error("permission denied: " + target);
+      }
+      throw new Error(`broken symlink: ${target}: ${err && err.message ? err.message : String(err)}`);
+    }
+  }
+
   if (process.platform === "win32") return windowsFileLockers(target);
   if (process.platform === "linux") {
     const l = lsofFile(target);
     if (l.length) return l;
-    return linuxFuser(target);
+    try {
+      return linuxFuser(target);
+    } catch (err) {
+      if (err && err.code === "ENOENT") return l; // lsof ran but found nothing
+      throw err;
+    }
   }
   if (process.platform === "darwin") return lsofFile(target);
   return lsofFile(target);
 }
 
-module.exports = { findFileLockers, parseLsofFileOutput };
+module.exports = { findFileLockers, parseLsofFileOutput, parseFuserVOutput };
+

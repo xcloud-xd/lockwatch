@@ -3,8 +3,12 @@
 
 const { run } = require("./index");
 
-run(process.argv.slice(2), process).catch((err) => {
-  const message = err && err.message ? err.message : String(err);
-  console.error(`lockwatch: ${message}`);
-  process.exit(1);
-});
+run(process.argv.slice(2), process)
+  .then((code) => {
+    process.exitCode = typeof code === "number" ? code : 0;
+  })
+  .catch((err) => {
+    const message = err && err.message ? err.message : String(err);
+    console.error(`lockwatch: ${message}`);
+    process.exitCode = 1;
+  });
