@@ -1,0 +1,32 @@
+{
+  "name": "lockwatch",
+  "version": "0.1.0",
+  "description": "Cross-platform CLI to show what process is using a port or locking a file.",
+  "license": "MIT",
+  "type": "commonjs",
+  "bin": {
+    "lockwatch": "src/cli.js"
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check src/cli.js && node --check src/index.js && node --check src/port.js && node --check src/file-lock.js"
+  },
+  "keywords": [
+    "cli",
+    "port",
+    "file-lock",
+    "lsof",
+    "windows",
+    "linux",
+    "macos",
+    "developer-tools"
+  ]
+}
