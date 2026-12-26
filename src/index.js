@@ -3,19 +3,23 @@
 const { findPortOwners } = require("./port");
 const { findFileLockers } = require("./file-lock");
 const { killPid } = require("./kill");
+const pkg = require("../package.json");
 
-const HELP = `lookport - show what process is using a port or locking a file
+const HELP = `lookport v${pkg.version} - show what process is using a port or locking a file
 
 Usage:
-  lookport port <port> [--json] [--kill]
-  lookport file <path> [--json] [--kill]
+  lookport port <port> [--json] [--quiet] [--kill] [--yes]
+  lookport file <path> [--json] [--quiet] [--kill] [--yes]
   lookport --help
+  lookport --version
 
 Options:
-  --json    Print machine-readable JSON
-  --kill    Ask each owning process to exit (uses confirmation prompt)
-  --yes     Skip confirmation with --kill (use carefully)
-  --help    Show help
+  --json       Print machine-readable JSON
+  --quiet, -q  Print only matching PIDs
+  --kill       Ask each owning process to exit (uses confirmation prompt)
+  --yes        Skip confirmation with --kill (use carefully)
+  --help, -h   Show help
+  --version,-V Show version
 
 Examples:
   lookport port 3000
@@ -23,13 +27,15 @@ Examples:
 `;
 
 function parseArgs(argv) {
-  const flags = { json: false, kill: false, yes: false, help: false };
+  const flags = { json: false, kill: false, yes: false, help: false, quiet: false, version: false };
   const positional = [];
   for (const arg of argv) {
     if (arg === "--json") flags.json = true;
     else if (arg === "--kill") flags.kill = true;
     else if (arg === "--yes") flags.yes = true;
     else if (arg === "--help" || arg === "-h") flags.help = true;
+    else if (arg === "--quiet" || arg === "-q") flags.quiet = true;
+    else if (arg === "--version" || arg === "-V") flags.version = true;
     else if (arg.startsWith("-")) throw new Error(`unknown option: ${arg}`);
     else positional.push(arg);
   }
@@ -101,11 +107,12 @@ function printPortTable(items, io) {
     return;
   }
   for (const item of items) {
-    const addr = [item.address, item.port].filter(Boolean).join(":");
+    const addr = [item.address, item.port].filter((v) => v !== "" && v !== undefined).join(":");
     const proto = item.protocol ? ` ${item.protocol}` : "";
+    const state = item.state ? ` ${item.state}` : "";
     const name = item.name || "unknown";
     const cmd = item.command ? `  cmd: ${item.command}` : "";
-    io.stdout.write(`PID ${item.pid}  ${name}${proto} ${addr}${cmd}\n`);
+    io.stdout.write(`PID ${item.pid}  ${name}${proto}${state} ${addr}${cmd}\n`);
   }
 }
 
@@ -121,8 +128,21 @@ function printFileTable(items, io) {
   }
 }
 
+function printQuiet(items, io) {
+  const seen = new Set();
+  for (const item of items) {
+    if (!Number.isInteger(item.pid) || item.pid <= 0 || seen.has(item.pid)) continue;
+    seen.add(item.pid);
+    io.stdout.write(String(item.pid) + "\n");
+  }
+}
+
 async function run(argv, io) {
   const { flags, positional } = parseArgs(argv);
+  if (flags.version) {
+    io.stdout.write(pkg.version + "\n");
+    return 0;
+  }
   if (flags.help || positional.length === 0) {
     io.stdout.write(HELP);
     return 0;
@@ -139,6 +159,7 @@ async function run(argv, io) {
     }
     const items = await findPortOwners(port);
     if (flags.json) io.stdout.write(JSON.stringify({ type: "port", port, items }, null, 2) + "\n");
+    else if (flags.quiet) printQuiet(items, io);
     else printPortTable(items, io);
     if (flags.kill && items.length > 0) {
       await killItems(items, flags, io);
@@ -151,6 +172,7 @@ async function run(argv, io) {
     if (!target) throw new Error("file command needs a path");
     const items = await findFileLockers(target);
     if (flags.json) io.stdout.write(JSON.stringify({ type: "file", path: target, items }, null, 2) + "\n");
+    else if (flags.quiet) printQuiet(items, io);
     else printFileTable(items, io);
     if (flags.kill && items.length > 0) {
       await killItems(items, flags, io);

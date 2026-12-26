@@ -140,10 +140,10 @@ function parseSsOutput(text, port) {
     } else {
       m = trimmed.match(/^(?<state>\S+)\s+\S+\s+\S+\s+(?<local>\S+)\s+(?<remote>\S+)\s*(?<rest>.*)$/);
       if (!m) continue;
-      netid = "tcp";
       state = m.groups.state;
       local = m.groups.local;
       rest = m.groups.rest || "";
+      netid = /UNCONN/i.test(state) ? "udp" : "tcp";
     }
 
     const localEp = parseEndpoint(local);

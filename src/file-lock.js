@@ -143,12 +143,24 @@ async function findFileLockers(target) {
 
   if (process.platform === "win32") return windowsFileLockers(target);
   if (process.platform === "linux") {
-    const l = lsofFile(target);
-    if (l.length) return l;
+    let lsofErr;
+    let l = [];
     try {
-      return linuxFuser(target);
+      l = lsofFile(target);
+      if (l.length) return l;
     } catch (err) {
-      if (err && err.code === "ENOENT") return l; // lsof ran but found nothing
+      if (!(err && err.code === "ENOENT")) throw err;
+      lsofErr = err;
+    }
+    try {
+      const f = linuxFuser(target);
+      if (f.length) return f;
+      return l;
+    } catch (err) {
+      if (err && err.code === "ENOENT") {
+        if (lsofErr) throw new Error("required tool not found: lsof or fuser. Install one of them or ensure it is on PATH.");
+        return l;
+      }
       throw err;
     }
   }
