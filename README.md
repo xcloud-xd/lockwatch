@@ -1,141 +1,78 @@
-# lookport
+﻿# lookport
 
-Cross-platform CLI that shows what process is using a TCP port or locking a file.
+Find what process is using a port or locking a file.
 
-Built for the common debugging questions:
-
-- "What is already using port 3000?"
-- "What program has this file locked?"
+Works on Windows, Linux, and macOS.
 
 ## Install
-
-### npm (global)
 
 ```bash
 npm install -g lookport
 ```
 
-Note: if the package is not published on npm yet, publish it first (`npm publish --access public`) or install from GitHub:
+Also works:
 
 ```bash
 npm install -g github:xcloud-xd/lookport
+npx lookport --help
 ```
-
-### Run without global install
-
-```bash
-npx lookport port 3000
-pnpm dlx lookport port 3000
-yarn dlx lookport port 3000
-bunx lookport port 3000
-```
-
-### From source (GitHub)
-
-```bash
-git clone https://github.com/xcloud-xd/lookport.git
-cd lookport
-npm install -g .
-```
-
-### Install scripts
-
-Linux/macOS:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/xcloud-xd/lookport/main/scripts/install.sh | bash
-```
-
-Windows (PowerShell):
-
-```powershell
-irm https://raw.githubusercontent.com/xcloud-xd/lookport/main/scripts/install.ps1 | iex
-```
-
-The scripts require Git and Node.js/npm. If npm is not available, they print manual install instructions.
 
 ## Usage
 
 ```bash
-lookport port <port> [--json] [--kill] [--yes]
-lookport file <path> [--json] [--kill] [--yes]
+lookport --help
+lookport port 3000
+lookport file ./path/to/file
 ```
 
-### Find port owner
+Options:
+
+- `--json` show JSON output
+- `--kill` ask before stopping the matching process (needs confirmation)
+- `--yes` skip confirmation with `--kill`
+
+## Examples
+
+Find port owner:
 
 ```bash
 lookport port 3000
 ```
 
-Example output:
-
-```text
-PID 12345  node  tcp 127.0.0.1:3000  cmd: node server.js
-```
-
-### Find file locker
+Find file lock:
 
 ```bash
-lookport file ./build/app.dll
+lookport file ./app.log
 ```
 
-Example output:
-
-```text
-PID 2222  dotnet.exe  cmd: dotnet build
-```
-
-### JSON output
+JSON:
 
 ```bash
 lookport port 3000 --json
-lookport file ./app.log --json
 ```
 
-JSON shape:
+## Exit codes
 
-```json
-{
-  "type": "port",
-  "port": 3000,
-  "items": [
-    {
-      "pid": 12345,
-      "name": "node",
-      "protocol": "tcp",
-      "address": "127.0.0.1",
-      "port": 3000,
-      "state": "listen",
-      "command": "node server.js"
-    }
-  ]
-}
-```
+- `0` match found
+- `2` no match found
+- `1` error
 
-## Behavior / notes
+## Notes
 
-- Exit codes: `0` when matches found, `2` when no match found, `1` on usage/runtime error.
-- `--kill` sends `SIGTERM` to each matched PID. It asks for confirmation per PID.
-- In non-TTY runs (scripts/CI), `--kill` needs `--yes`; without `--yes` lookport will not kill when there is no TTY to confirm.
-- Port lookup reports TCP/UDP owners best-effort (platform/tool dependent).
-- Invalid arguments and missing target files surface as errors (`lookport: ...`, exit 1). OS lookup failures also surface as errors when the command cannot complete.
-- File lock detection depends on OS tools/APIs available on the machine.
-- On Windows, Restart Manager reports processes registered with the locked resource; some low-level locks may not appear.
-
-## How it works
-
-| Platform | Port lookup | File lock lookup |
-|---|---|---|
-| Windows | `Get-NetTCPConnection` (PowerShell) / `netstat` fallback | Restart Manager (`rstrtmgr.dll`) via PowerShell |
-| Linux | `ss` / `lsof` fallback | `lsof`, then `fuser` fallback |
-| macOS | `lsof` | `lsof` |
+- Port lookup supports TCP/UDP (best effort, depends on OS tools).
+- File lock lookup uses Restart Manager on Windows, and `lsof`/`fuser` on Linux/macOS.
+- If a required system tool is missing, `lookport` shows an error.
 
 ## Development
 
 ```bash
-npm test
 npm run check
+npm test
 ```
+
+## Contributing
+
+Issues and pull requests are welcome. If you find a bug or want to improve `lookport`, feel free to open an issue or contribute.
 
 ## License
 
